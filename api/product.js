@@ -1,8 +1,18 @@
 // api/product.js - Vercel Serverless Function for Single Product Details
 export default async function handler(req, res) {
-    // Set CORS headers
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    // Security headers
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+
+    // CORS headers
+    const allowedOrigins = process.env.ALLOWED_ORIGINS
+        ? process.env.ALLOWED_ORIGINS.split(',')
+        : [];
+    const origin = req.headers.origin;
+    if (allowedOrigins.length === 0 || allowedOrigins.includes(origin)) {
+        res.setHeader('Access-Control-Allow-Origin', origin || '*');
+    }
+    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
     // Handle preflight requests
@@ -38,6 +48,13 @@ export default async function handler(req, res) {
             return res.status(400).json({
                 success: false,
                 message: 'Product ID is required'
+            });
+        }
+
+        if (!/^\d+$/.test(String(productId))) {
+            return res.status(400).json({
+                success: false,
+                message: 'Product ID must be a numeric value'
             });
         }
 
@@ -96,7 +113,7 @@ export default async function handler(req, res) {
         
         res.status(500).json({
             success: false,
-            message: `เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์: ${error.message}`
+            message: 'เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์'
         });
     }
 }

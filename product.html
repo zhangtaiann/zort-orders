@@ -529,6 +529,12 @@
             updateThemeIcon(savedTheme);
         }
 
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.appendChild(document.createTextNode(String(str)));
+            return div.innerHTML;
+        }
+
         function formatCurrency(amount) {
             return new Intl.NumberFormat('th-TH', {
                 style: 'currency',
@@ -539,21 +545,21 @@
         function createProductDisplay(product) {
             const variants = product.variant ? product.variant.map(v => `
                 <div class="variant-item">
-                    <span class="variant-name">${v.variantname}:</span>
-                    <span class="variant-value">${v.name}</span>
+                    <span class="variant-name">${escapeHtml(v.variantname)}:</span>
+                    <span class="variant-value">${escapeHtml(v.name)}</span>
                 </div>
             `).join('') : '';
 
             const tags = product.tag ? product.tag.map(tag => `
-                <span class="tag">#${tag}</span>
+                <span class="tag">#${escapeHtml(tag)}</span>
             `).join('') : '';
 
             return `
                 <div class="product-details">
                     <img src="${product.imagepath}" alt="${product.name}" class="product-image" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzAwIiBoZWlnaHQ9IjIwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSIjZjNmNGY2Ii8+PHRleHQgeD0iNTAlIiB5PSI1MCUiIGZvbnQtZmFtaWx5PSJBcmlhbCwgc2Fucy1zZXJpZiIgZm9udC1zaXplPSIxNCIgZmlsbD0iIzlhOWE5YSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZHk9Ii4zZW0iPk5vIEltYWdlPC90ZXh0Pjwvc3ZnPg=='">
                     
-                    <div class="product-name">${product.name}</div>
-                    <div class="product-description">${product.description || 'ไม่มีคำอธิบาย'}</div>
+                    <div class="product-name">${escapeHtml(product.name)}</div>
+                    <div class="product-description">${escapeHtml(product.description || 'ไม่มีคำอธิบาย')}</div>
                     
                     <div class="price-section">
                         <div class="price-item">
@@ -569,11 +575,11 @@
                     <div class="info-grid">
                         <div class="info-item">
                             <div class="info-label">SKU</div>
-                            <div class="info-value">${product.sku}</div>
+                            <div class="info-value">${escapeHtml(product.sku)}</div>
                         </div>
                         <div class="info-item">
                             <div class="info-label">หมวดหมู่</div>
-                            <div class="info-value">${product.category}</div>
+                            <div class="info-value">${escapeHtml(product.category)}</div>
                         </div>
                         <div class="info-item">
                             <div class="info-label">สต็อก</div>

@@ -29,9 +29,9 @@
 
 3. **Set Environment Variables**
    In Vercel Dashboard → Project Settings → Environment Variables, add:
-   - `STORENAME` = `formflex3d@gmail.com`
-   - `APIKEY` = `n08hXupJanZKELSmH7yIIRcMKrUElmp4TkgchoYjkv4=`
-   - `APISECRET` = `6yEQxhaQvt1CaIEzHM3lS1W9sboSjXo9KHILJ8wQsA=`
+   - `STORENAME` = your Zortout store name
+   - `APIKEY` = your Zortout API key
+   - `APISECRET` = your Zortout API secret
 
 ### Method 2: Vercel CLI
 
