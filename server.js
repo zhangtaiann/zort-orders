@@ -30,7 +30,9 @@ if (!STORENAME || !APIKEY || !APISECRET) {
     console.log('- STORENAME=your-store-name');
     console.log('- APIKEY=your-api-key');
     console.log('- APISECRET=your-api-secret');
-    process.exit(1);
+    if (require.main === module) {
+        process.exit(1);
+    }
 }
 
 // Function to make HTTPS request to Zortout API
@@ -299,27 +301,29 @@ app.use('*', (req, res) => {
     });
 });
 
-// Start server
-app.listen(PORT, () => {
-    console.log('🚀 Sales Orders Dashboard Server');
-    console.log('================================');
-    console.log(`📡 Server running on http://localhost:${PORT}`);
-    console.log(`📊 Dashboard: http://localhost:${PORT}`);
-    console.log(`🔍 Health check: http://localhost:${PORT}/api/health`);
-    console.log('================================');
-    console.log(`📋 Environment Variables:`);
-    console.log(`   STORENAME: ${STORENAME ? '✅ Set' : '❌ Missing'}`);
-    console.log(`   APIKEY: ${APIKEY ? '✅ Set' : '❌ Missing'}`);
-    console.log(`   APISECRET: ${APISECRET ? '✅ Set' : '❌ Missing'}`);
-    console.log('================================');
-    
-    if (!STORENAME || !APIKEY || !APISECRET) {
-        console.log('⚠️  Warning: Some environment variables are missing!');
-        console.log('   Please check your .env file');
-    } else {
-        console.log('✅ All environment variables are set');
-    }
-});
+// Start server (only when run directly, not when imported for testing)
+if (require.main === module) {
+    app.listen(PORT, () => {
+        console.log('🚀 Sales Orders Dashboard Server');
+        console.log('================================');
+        console.log(`📡 Server running on http://localhost:${PORT}`);
+        console.log(`📊 Dashboard: http://localhost:${PORT}`);
+        console.log(`🔍 Health check: http://localhost:${PORT}/api/health`);
+        console.log('================================');
+        console.log(`📋 Environment Variables:`);
+        console.log(`   STORENAME: ${STORENAME ? '✅ Set' : '❌ Missing'}`);
+        console.log(`   APIKEY: ${APIKEY ? '✅ Set' : '❌ Missing'}`);
+        console.log(`   APISECRET: ${APISECRET ? '✅ Set' : '❌ Missing'}`);
+        console.log('================================');
+        
+        if (!STORENAME || !APIKEY || !APISECRET) {
+            console.log('⚠️  Warning: Some environment variables are missing!');
+            console.log('   Please check your .env file');
+        } else {
+            console.log('✅ All environment variables are set');
+        }
+    });
+}
 
 // Graceful shutdown
 process.on('SIGINT', () => {
@@ -331,3 +335,5 @@ process.on('SIGTERM', () => {
     console.log('\n🛑 Shutting down server...');
     process.exit(0);
 });
+
+module.exports = { app, makeZortoutRequest };
