@@ -1,8 +1,9 @@
 // server.js - Node.js Express Server for Sales Orders Dashboard
 const express = require('express');
-const https = require('https');
 const path = require('path');
 require('dotenv').config();
+
+const { getHeaders, makeRequest, sendApiError, sendServerError } = require('./lib/zortout');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -33,36 +34,7 @@ if (!STORENAME || !APIKEY || !APISECRET) {
     process.exit(1);
 }
 
-// Function to make HTTPS request to Zortout API
-function makeZortoutRequest(url, headers) {
-    return new Promise((resolve, reject) => {
-        const req = https.request(url, { headers }, (res) => {
-            let data = '';
-            
-            res.on('data', (chunk) => {
-                data += chunk;
-            });
-            
-            res.on('end', () => {
-                try {
-                    const jsonData = JSON.parse(data);
-                    resolve({
-                        statusCode: res.statusCode,
-                        data: jsonData
-                    });
-                } catch (error) {
-                    reject(new Error(`JSON Parse Error: ${error.message}`));
-                }
-            });
-        });
-        
-        req.on('error', (error) => {
-            reject(new Error(`Request Error: ${error.message}`));
-        });
-        
-        req.end();
-    });
-}
+const headers = getHeaders(STORENAME, APIKEY, APISECRET);
 
 // Routes
 
@@ -75,32 +47,17 @@ app.get('/', (req, res) => {
 app.get('/api/orders', async (req, res) => {
     try {
         console.log('📡 Fetching orders from Zortout API...');
-        
-        // Zortout API URL
+
         const apiUrl = 'https://open-api.zortout.com/v4/Order/GetOrders?page=1&limit=50&sortdirection=DESC&status=0,3&paymentstatus=1';
-        
-        // Headers for Zortout API
-        const headers = {
-            'storename': STORENAME,
-            'apikey': APIKEY,
-            'apisecret': APISECRET,
-            'Content-Type': 'application/json'
-        };
-        
-        // Make request to Zortout API
-        const response = await makeZortoutRequest(apiUrl, headers);
-        
+        const response = await makeRequest(apiUrl, headers);
+
         if (response.statusCode !== 200) {
-            return res.status(response.statusCode).json({
-                success: false,
-                message: `API Error: ${response.statusCode} - ตรวจสอบข้อมูล API credentials`
-            });
+            return sendApiError(res, response.statusCode);
         }
-        
+
         const data = response.data;
-        
+
         if (data.res && data.res.resCode === "200" && data.list) {
-            // Filter and format data for security (remove sensitive customer info)
             const filteredOrders = data.list.map(order => ({
                 id: order.id,
                 number: order.number,
@@ -123,7 +80,7 @@ app.get('/api/orders', async (req, res) => {
             }));
 
             console.log(`✅ Successfully fetched ${filteredOrders.length} orders`);
-            
+
             res.json({
                 success: true,
                 orders: filteredOrders,
@@ -139,11 +96,7 @@ app.get('/api/orders', async (req, res) => {
 
     } catch (error) {
         console.error('❌ Orders API error:', error);
-        
-        res.status(500).json({
-            success: false,
-            message: `เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์: ${error.message}`
-        });
+        sendServerError(res, error);
     }
 });
 
@@ -151,7 +104,7 @@ app.get('/api/orders', async (req, res) => {
 app.get('/api/product', async (req, res) => {
     try {
         const productId = req.query.id;
-        
+
         if (!productId) {
             return res.status(400).json({
                 success: false,
@@ -159,44 +112,27 @@ app.get('/api/product', async (req, res) => {
             });
         }
         console.log(`📡 Fetching product details for ID: ${productId}`);
-        
-        // Zortout API URL for product details
+
         const apiUrl = `https://open-api.zortout.com/v4/Product/GetProductDetail?id=${productId}`;
-        
-        // Headers for Zortout API
-        const headers = {
-            'storename': STORENAME,
-            'apikey': APIKEY,
-            'apisecret': APISECRET,
-            'Content-Type': 'application/json'
-        };
-        
-        // Make request to Zortout API
-        const response = await makeZortoutRequest(apiUrl, headers);
-        
+        const response = await makeRequest(apiUrl, headers);
+
         if (response.statusCode !== 200) {
-            return res.status(response.statusCode).json({
-                success: false,
-                message: `API Error: ${response.statusCode} - ตรวจสอบข้อมูล API credentials`
-            });
+            return sendApiError(res, response.statusCode);
         }
-        
+
         const data = response.data;
-        
-        // Check if response has the standard res wrapper or direct product data
+
         if (data.res && data.res.resCode === "200" && data.product) {
-            // Standard format with res wrapper
             console.log(`✅ Successfully fetched product: ${data.product.name}`);
-            
+
             res.json({
                 success: true,
                 product: data.product,
                 timestamp: new Date().toISOString()
             });
         } else if (data.id && data.name) {
-            // Direct product format (GetProductDetail returns product directly)
             console.log(`✅ Successfully fetched product: ${data.name}`);
-            
+
             res.json({
                 success: true,
                 product: data,
@@ -211,11 +147,7 @@ app.get('/api/product', async (req, res) => {
 
     } catch (error) {
         console.error('❌ Product API error:', error);
-        
-        res.status(500).json({
-            success: false,
-            message: `เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์: ${error.message}`
-        });
+        sendServerError(res, error);
     }
 });
 
@@ -224,36 +156,23 @@ app.get('/api/products', async (req, res) => {
     try {
         const { limit = 20, keyword = '' } = req.query;
         console.log(`📡 Fetching products list${keyword ? ` with keyword: "${keyword}"` : ''}`);
-        
-        // Zortout API URL for products list
+
         let apiUrl = `https://open-api.zortout.com/v4/Product/GetProducts?limit=${limit}`;
         if (keyword) {
             apiUrl += `&keyword=${encodeURIComponent(keyword)}`;
         }
-        
-        // Headers for Zortout API
-        const headers = {
-            'storename': STORENAME,
-            'apikey': APIKEY,
-            'apisecret': APISECRET,
-            'Content-Type': 'application/json'
-        };
-        
-        // Make request to Zortout API
-        const response = await makeZortoutRequest(apiUrl, headers);
-        
+
+        const response = await makeRequest(apiUrl, headers);
+
         if (response.statusCode !== 200) {
-            return res.status(response.statusCode).json({
-                success: false,
-                message: `API Error: ${response.statusCode} - ตรวจสอบข้อมูล API credentials`
-            });
+            return sendApiError(res, response.statusCode);
         }
-        
+
         const data = response.data;
-        
+
         if (data.res && data.res.resCode === "200" && data.list) {
             console.log(`✅ Successfully fetched ${data.list.length} products`);
-            
+
             res.json({
                 success: true,
                 products: data.list,
@@ -269,11 +188,7 @@ app.get('/api/products', async (req, res) => {
 
     } catch (error) {
         console.error('❌ Products API error:', error);
-        
-        res.status(500).json({
-            success: false,
-            message: `เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์: ${error.message}`
-        });
+        sendServerError(res, error);
     }
 });
 
@@ -312,7 +227,7 @@ app.listen(PORT, () => {
     console.log(`   APIKEY: ${APIKEY ? '✅ Set' : '❌ Missing'}`);
     console.log(`   APISECRET: ${APISECRET ? '✅ Set' : '❌ Missing'}`);
     console.log('================================');
-    
+
     if (!STORENAME || !APIKEY || !APISECRET) {
         console.log('⚠️  Warning: Some environment variables are missing!');
         console.log('   Please check your .env file');
