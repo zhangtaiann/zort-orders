@@ -34,7 +34,7 @@ if (!STORENAME || !APIKEY || !APISECRET) {
 }
 
 // Function to make HTTPS request to Zortout API
-function makeZortoutRequest(url, headers) {
+function makeZortoutRequest(url, headers, timeoutMs = 15000) {
     return new Promise((resolve, reject) => {
         const req = https.request(url, { headers }, (res) => {
             let data = '';
@@ -51,13 +51,18 @@ function makeZortoutRequest(url, headers) {
                         data: jsonData
                     });
                 } catch (error) {
-                    reject(new Error(`JSON Parse Error: ${error.message}`));
+                    reject(new Error(`JSON Parse Error: ${error.message}. Raw response: ${data.substring(0, 200)}`));
                 }
             });
         });
         
         req.on('error', (error) => {
             reject(new Error(`Request Error: ${error.message}`));
+        });
+
+        req.setTimeout(timeoutMs, () => {
+            req.destroy();
+            reject(new Error(`Request timeout: API did not respond within ${timeoutMs}ms`));
         });
         
         req.end();
@@ -111,7 +116,7 @@ app.get('/api/orders', async (req, res) => {
                 amount: order.amount,
                 orderdate: order.orderdate,
                 customername: order.customername ? order.customername.replace(/(.{1}).*(.{1})/, '$1***$2') : '',
-                list: order.list.map(product => ({
+                list: Array.isArray(order.list) ? order.list.map(product => ({
                     id: product.id,
                     name: product.name,
                     productid: product.productid,
@@ -119,7 +124,7 @@ app.get('/api/orders', async (req, res) => {
                     unittext: product.unittext,
                     pricepernumber: product.pricepernumber,
                     totalprice: product.totalprice
-                }))
+                })) : []
             }));
 
             console.log(`✅ Successfully fetched ${filteredOrders.length} orders`);
@@ -300,7 +305,7 @@ app.use('*', (req, res) => {
 });
 
 // Start server
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
     console.log('🚀 Sales Orders Dashboard Server');
     console.log('================================');
     console.log(`📡 Server running on http://localhost:${PORT}`);
@@ -322,12 +327,31 @@ app.listen(PORT, () => {
 });
 
 // Graceful shutdown
-process.on('SIGINT', () => {
-    console.log('\n🛑 Shutting down server...');
-    process.exit(0);
+function gracefulShutdown(signal) {
+    console.log(`\n🛑 Received ${signal}. Shutting down gracefully...`);
+    server.close((err) => {
+        if (err) {
+            console.error('❌ Error during shutdown:', err.message);
+            process.exit(1);
+        }
+        console.log('✅ Server closed. Goodbye!');
+        process.exit(0);
+    });
+
+    setTimeout(() => {
+        console.error('⚠️ Forced shutdown: server did not close in time');
+        process.exit(1);
+    }, 10000);
+}
+
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+
+process.on('unhandledRejection', (reason, promise) => {
+    console.error('⚠️ Unhandled Promise Rejection:', reason);
 });
 
-process.on('SIGTERM', () => {
-    console.log('\n🛑 Shutting down server...');
-    process.exit(0);
+process.on('uncaughtException', (error) => {
+    console.error('❌ Uncaught Exception:', error.message);
+    gracefulShutdown('uncaughtException');
 });

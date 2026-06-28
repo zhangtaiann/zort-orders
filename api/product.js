@@ -46,15 +46,32 @@ export default async function handler(req, res) {
         // Zortout API URL for product details
         const apiUrl = `https://open-api.zortout.com/v4/Product/GetProductDetail?id=${productId}`;
         
-        const response = await fetch(apiUrl, {
-            method: 'GET',
-            headers: {
-                'storename': storename,
-                'apikey': apikey,
-                'apisecret': apisecret,
-                'Content-Type': 'application/json'
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 15000);
+
+        let response;
+        try {
+            response = await fetch(apiUrl, {
+                method: 'GET',
+                headers: {
+                    'storename': storename,
+                    'apikey': apikey,
+                    'apisecret': apisecret,
+                    'Content-Type': 'application/json'
+                },
+                signal: controller.signal
+            });
+        } catch (fetchError) {
+            if (fetchError.name === 'AbortError') {
+                return res.status(504).json({
+                    success: false,
+                    message: 'API timeout: Zortout API did not respond within 15 seconds'
+                });
             }
-        });
+            throw fetchError;
+        } finally {
+            clearTimeout(timeout);
+        }
 
         if (!response.ok) {
             return res.status(response.status).json({
@@ -63,7 +80,15 @@ export default async function handler(req, res) {
             });
         }
 
-        const data = await response.json();
+        let data;
+        try {
+            data = await response.json();
+        } catch (parseError) {
+            return res.status(502).json({
+                success: false,
+                message: 'Invalid response from upstream API: failed to parse JSON'
+            });
+        }
         
         // Check if response has the standard res wrapper or direct product data
         if (data.res && data.res.resCode === "200" && data.product) {

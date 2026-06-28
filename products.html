@@ -611,9 +611,23 @@
                     }
                 });
 
-                const data = await response.json();
+                if (!response.ok) {
+                    let errorMessage = `เซิร์ฟเวอร์ตอบกลับสถานะ ${response.status}`;
+                    try {
+                        const errorData = await response.json();
+                        errorMessage = errorData.message || errorMessage;
+                    } catch (e) { /* response is not JSON */ }
+                    throw new Error(errorMessage);
+                }
 
-                if (response.ok && data.success) {
+                let data;
+                try {
+                    data = await response.json();
+                } catch (parseError) {
+                    throw new Error('ไม่สามารถอ่านข้อมูลจากเซิร์ฟเวอร์ได้');
+                }
+
+                if (data.success) {
                     displayProducts(data.products, keyword);
                 } else {
                     throw new Error(data.message || 'ไม่สามารถดึงข้อมูลสินค้าได้');
@@ -621,7 +635,11 @@
 
             } catch (error) {
                 console.error('Error loading products:', error);
-                showError(`เกิดข้อผิดพลาด: ${error.message}`);
+                const isNetworkError = error.message === 'Failed to fetch' || error.name === 'TypeError';
+                const displayMessage = isNetworkError
+                    ? 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต'
+                    : `เกิดข้อผิดพลาด: ${error.message}`;
+                showError(displayMessage);
             }
         }
 
