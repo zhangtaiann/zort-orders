@@ -853,7 +853,6 @@
         const productCache = new Map();
 
         async function fetchProductDetail(productId) {
-            console.log(productId);
             if (productCache.has(productId)) {
                 return productCache.get(productId);
             }
@@ -866,16 +865,28 @@
                     }
                 });
 
-                if (response.ok) {
-                    const data = await response.json();
-                    if (data.success && data.product) {
-                        productCache.set(productId, data.product);
-                        return data.product;
-                    }
+                if (!response.ok) {
+                    console.warn(`Product ${productId}: API returned status ${response.status}`);
+                    return null;
                 }
+
+                let data;
+                try {
+                    data = await response.json();
+                } catch (parseError) {
+                    console.warn(`Product ${productId}: Failed to parse response as JSON`);
+                    return null;
+                }
+
+                if (data.success && data.product) {
+                    productCache.set(productId, data.product);
+                    return data.product;
+                }
+
+                console.warn(`Product ${productId}: API returned success=false - ${data.message || 'unknown error'}`);
                 return null;
             } catch (error) {
-                console.error(`Error fetching product ${productId}:`, error);
+                console.error(`Product ${productId}: Network error - ${error.message}`);
                 return null;
             }
         }
@@ -997,9 +1008,23 @@
                     }
                 });
 
-                const data = await response.json();
+                if (!response.ok) {
+                    let errorMessage = `เซิร์ฟเวอร์ตอบกลับสถานะ ${response.status}`;
+                    try {
+                        const errorData = await response.json();
+                        errorMessage = errorData.message || errorMessage;
+                    } catch (e) { /* response is not JSON */ }
+                    throw new Error(errorMessage);
+                }
 
-                if (response.ok && data.success) {
+                let data;
+                try {
+                    data = await response.json();
+                } catch (parseError) {
+                    throw new Error('ไม่สามารถอ่านข้อมูลจากเซิร์ฟเวอร์ได้');
+                }
+
+                if (data.success) {
                     await displayOrders(data.orders);
                     updateStats(data.orders);
                     updateLastUpdated();
@@ -1010,7 +1035,11 @@
 
             } catch (error) {
                 console.error('Error loading orders:', error);
-                showError(`เกิดข้อผิดพลาด: ${error.message}`);
+                const isNetworkError = error.message === 'Failed to fetch' || error.name === 'TypeError';
+                const displayMessage = isNetworkError
+                    ? 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต'
+                    : `เกิดข้อผิดพลาด: ${error.message}`;
+                showError(displayMessage);
             }
         }
 
