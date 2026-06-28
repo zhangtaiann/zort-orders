@@ -11,11 +11,31 @@ const PORT = process.env.PORT || 3000;
 app.use(express.json());
 app.use(express.static('.'));
 
-// CORS headers
+// Security headers
 app.use((req, res, next) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('X-XSS-Protection', '1; mode=block');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+});
+
+// CORS headers
+const ALLOWED_ORIGINS = process.env.ALLOWED_ORIGINS
+    ? process.env.ALLOWED_ORIGINS.split(',')
+    : [];
+
+app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (ALLOWED_ORIGINS.length === 0 || ALLOWED_ORIGINS.includes(origin)) {
+        res.setHeader('Access-Control-Allow-Origin', origin || '*');
+    }
+    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    if (req.method === 'OPTIONS') {
+        return res.status(204).end();
+    }
     next();
 });
 
@@ -142,7 +162,7 @@ app.get('/api/orders', async (req, res) => {
         
         res.status(500).json({
             success: false,
-            message: `เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์: ${error.message}`
+            message: 'เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์'
         });
     }
 });
@@ -156,6 +176,13 @@ app.get('/api/product', async (req, res) => {
             return res.status(400).json({
                 success: false,
                 message: 'Product ID is required'
+            });
+        }
+
+        if (!/^\d+$/.test(String(productId))) {
+            return res.status(400).json({
+                success: false,
+                message: 'Product ID must be a numeric value'
             });
         }
         console.log(`📡 Fetching product details for ID: ${productId}`);
@@ -214,7 +241,7 @@ app.get('/api/product', async (req, res) => {
         
         res.status(500).json({
             success: false,
-            message: `เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์: ${error.message}`
+            message: 'เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์'
         });
     }
 });
@@ -222,8 +249,16 @@ app.get('/api/product', async (req, res) => {
 // API endpoint to get products list with search
 app.get('/api/products', async (req, res) => {
     try {
-        const { limit = 20, keyword = '' } = req.query;
-        console.log(`📡 Fetching products list${keyword ? ` with keyword: "${keyword}"` : ''}`);
+        const { keyword = '' } = req.query;
+        const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
+
+        if (keyword.length > 200) {
+            return res.status(400).json({
+                success: false,
+                message: 'Keyword is too long'
+            });
+        }
+        console.log(`📡 Fetching products list${keyword ? ` with keyword: "${keyword}"` : ''}`);        
         
         // Zortout API URL for products list
         let apiUrl = `https://open-api.zortout.com/v4/Product/GetProducts?limit=${limit}`;
@@ -272,7 +307,7 @@ app.get('/api/products', async (req, res) => {
         
         res.status(500).json({
             success: false,
-            message: `เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์: ${error.message}`
+            message: 'เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์'
         });
     }
 });
